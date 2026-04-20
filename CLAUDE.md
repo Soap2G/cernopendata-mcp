@@ -6,11 +6,18 @@
 LLM <--MCP/stdio|HTTP--> cernopendata-mcp serve <--HTTPS/XRootD--> opendata.cern.ch
                                |
                                +-- cernopendata-client (Python lib, pip dep)
+                               +-- httpx.AsyncClient (Invenio REST)
 ```
 
-The MCP server is a thin async wrapper around `cernopendata-client`.
-Tools call library functions via `_run_sync()` (which uses
-`asyncio.to_thread()`) to keep the MCP event loop responsive.
+The MCP server wraps two backends:
+
+- **`cernopendata-client`** (sync) for record / file / directory tools.
+  Calls go through `run_sync()` (which uses `asyncio.to_thread()`) to keep
+  the MCP event loop responsive.
+- **`httpx.AsyncClient`** (async, opened in the lifespan) for tools that
+  hit the Invenio REST API directly (search, glossary, and future
+  vocabularies / docs / communities). Calls go through
+  `cernopendata_mcp.tools._http.get_json`.
 
 ## Project Layout
 
@@ -24,9 +31,12 @@ src/cernopendata_mcp/
 └── tools/
     ├── __init__.py
     ├── _helpers.py       # run_sync, format_error, identifier guards
+    ├── _http.py          # async get_json helper for Invenio REST calls
     ├── records.py        # cod_get_record, cod_get_metadata, cod_resolve_record
     ├── files.py          # cod_list_files, cod_get_file_urls
-    └── directory.py      # cod_list_directory (XRootD; optional extra)
+    ├── directory.py      # cod_list_directory (XRootD; optional extra)
+    ├── search.py         # cod_search_records, cod_search_options
+    └── glossary.py       # cod_list_glossary, cod_get_glossary_term
 ```
 
 ## Key Conventions
@@ -82,6 +92,16 @@ from cernopendata_mcp.tools._helpers import run_sync
 result = await run_sync(searcher.some_function, ...)
 ```
 
+For tools that call the Invenio REST API directly, use the shared
+`httpx.AsyncClient` from the lifespan context via the `_http.get_json`
+helper — it strips `None` params, sets `Accept: application/json`, and
+raises on non-2xx:
+```python
+from cernopendata_mcp.tools._http import get_json
+http = ctx.request_context.lifespan_context["http"]
+payload = await get_json(http, "/records", params={"q": q, "size": size})
+```
+
 ### Lifespan Context
 
 `server.py`'s lifespan imports `cernopendata_client.searcher` (required)
@@ -92,6 +112,8 @@ Tools access these via:
 ctx.request_context.lifespan_context["searcher"]       # always present
 ctx.request_context.lifespan_context["walker"]         # None if XRootD missing
 ctx.request_context.lifespan_context["default_server"] # CERN Open Data URL
+ctx.request_context.lifespan_context["api_base"]       # "<server>/api"
+ctx.request_context.lifespan_context["http"]           # httpx.AsyncClient bound to api_base
 ```
 
 When `walker is None`, `cod_list_directory` returns an instructive
@@ -104,7 +126,7 @@ When `walker is None`, `cod_list_directory` returns an instructive
 2. Import and register in `server.py`:
    ```python
    from cernopendata_mcp.tools import my_module
-   for _module in [records, files, directory, my_module]:
+   for _module in [records, files, directory, search, glossary, my_module]:
    ```
 3. Add tests in `tests/test_tools_my_module.py`.
 4. Run `pixi run check`.

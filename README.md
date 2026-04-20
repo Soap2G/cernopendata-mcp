@@ -72,12 +72,16 @@ Add to your `claude_desktop_config.json`:
 
 | Tool | Description |
 |------|-------------|
+| `cod_search_records` | Free-text + faceted search over portal records (primary discovery entrypoint) |
+| `cod_search_options` | Live facet / sort / filter surface for `cod_search_records` |
 | `cod_get_record` | Fetch the full JSON for a record (by recid / doi / title) |
 | `cod_get_metadata` | Compact metadata projection; pass `field` for a single field |
 | `cod_resolve_record` | Resolve a DOI or exact title to a numeric `recid` |
 | `cod_list_files` | List data file URIs (token-efficient) |
 | `cod_get_file_urls` | File URIs with size and checksum (for transfer planning) |
 | `cod_list_directory` | Browse EOSPUBLIC directories via XRootD (optional extra) |
+| `cod_list_glossary` | Browse / search the portal's HEP glossary (AOD, DAS path, …) |
+| `cod_get_glossary_term` | Fetch the full definition of a single glossary entry |
 
 ## Available Resources
 

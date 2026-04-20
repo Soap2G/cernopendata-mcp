@@ -53,25 +53,44 @@ def mock_walker() -> MagicMock:
 
 
 @pytest.fixture
-def mock_ctx(mock_searcher: MagicMock, mock_walker: MagicMock) -> MagicMock:
+def mock_http() -> MagicMock:
+    """Return a MagicMock that stands in for the shared httpx.AsyncClient.
+
+    Most HTTP-tool tests patch `get_json` directly (see
+    _patch_get_json in each test module) so this mock exists mainly so
+    the lifespan context has the right shape.
+    """
+    return MagicMock()
+
+
+@pytest.fixture
+def mock_ctx(
+    mock_searcher: MagicMock,
+    mock_walker: MagicMock,
+    mock_http: MagicMock,
+) -> MagicMock:
     """Return a mock FastMCP Context with cernopendata-client mocks in lifespan."""
     ctx: MagicMock = MagicMock()
     ctx.request_context.lifespan_context = {
         "searcher": mock_searcher,
         "walker": mock_walker,
         "default_server": "https://opendata.cern.ch",
+        "api_base": "https://opendata.cern.ch/api",
+        "http": mock_http,
     }
     return ctx
 
 
 @pytest.fixture
-def mock_ctx_no_xrootd(mock_searcher: MagicMock) -> MagicMock:
+def mock_ctx_no_xrootd(mock_searcher: MagicMock, mock_http: MagicMock) -> MagicMock:
     """Mock FastMCP Context with walker=None (XRootD bindings absent)."""
     ctx: MagicMock = MagicMock()
     ctx.request_context.lifespan_context = {
         "searcher": mock_searcher,
         "walker": None,
         "default_server": "https://opendata.cern.ch",
+        "api_base": "https://opendata.cern.ch/api",
+        "http": mock_http,
     }
     return ctx
 

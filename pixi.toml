@@ -26,6 +26,7 @@ mcp = ">=1.0"
 
 [pypi-dependencies]
 cernopendata-client = ">=0.4"
+httpx = ">=0.27"
 
 [feature.py310.dependencies]
 python = "<3.11,>=3.10"

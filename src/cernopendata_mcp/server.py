@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 from cernopendata_mcp.nomenclature import CERN_OPEN_DATA_GUIDE
 from cernopendata_mcp.resources import register as register_resources
-from cernopendata_mcp.tools import directory, files, records
+from cernopendata_mcp.tools import directory, files, glossary, records, search
 
 DEFAULT_SERVER = "https://opendata.cern.ch"
 
@@ -43,12 +43,15 @@ def _make_mcp(
 
     @asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[dict[str, Any], None]:
-        """Initialise cernopendata-client for the lifetime of the MCP server.
+        """Initialise cernopendata-client + shared httpx client.
 
-        Imports `searcher` unconditionally (required for record + file tools)
-        and attempts to import `walker` (XRootD). If the XRootD Python
-        bindings are missing, `walker` stays `None` and cod_list_directory
-        reports a clear "not available" recovery message.
+        - Imports `searcher` unconditionally (required for record + file tools).
+        - Attempts to import `walker` (XRootD); keeps it ``None`` on failure
+          so cod_list_directory can report a clear "not available" message
+          without aborting server startup.
+        - Opens a single ``httpx.AsyncClient`` bound to ``<server>/api`` for
+          tools that call the Invenio REST API directly (search, glossary,
+          etc.). The client is closed when the lifespan exits.
         """
         import cernopendata_client.searcher as searcher  # noqa: PLC0415
 
@@ -57,11 +60,17 @@ def _make_mcp(
         except Exception:  # noqa: BLE001
             walker = None  # XRootD bindings missing
 
-        yield {
-            "searcher": searcher,
-            "walker": walker,
-            "default_server": server,
-        }
+        import httpx  # noqa: PLC0415
+
+        api_base = f"{server.rstrip('/')}/api"
+        async with httpx.AsyncClient(base_url=api_base, timeout=30.0) as http:
+            yield {
+                "searcher": searcher,
+                "walker": walker,
+                "default_server": server,
+                "api_base": api_base,
+                "http": http,
+            }
 
     mcp = FastMCP(
         "cernopendata-mcp",
@@ -71,7 +80,7 @@ def _make_mcp(
         port=port,
     )
 
-    for _module in [records, files, directory]:
+    for _module in [records, files, directory, search, glossary]:
         _module.register(mcp)
 
     register_resources(mcp)
